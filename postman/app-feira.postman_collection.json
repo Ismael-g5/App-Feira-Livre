@@ -1,0 +1,105 @@
+{
+  "info": {
+    "name": "app-feira posts",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:3001" },
+    { "key": "userId", "value": "1" },
+    { "key": "midia", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Criar post com foto",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 201', function () { pm.response.to.have.status(201); });",
+              "const json = pm.response.json();",
+              "pm.test('texto gravado', function () {",
+              "  pm.expect(json.texto).to.eql('Banana madura na feira hoje');",
+              "});",
+              "pm.test('usuario ligado', function () {",
+              "  pm.expect(json.user.id).to.eql(1);",
+              "  pm.expect(json.user.passwordHash).to.eql(undefined);",
+              "});",
+              "pm.test('midia salva', function () {",
+              "  pm.expect(json.midias).to.be.an('array').that.is.not.empty;",
+              "});",
+              "pm.collectionVariables.set('midia', json.midias[0]);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            { "key": "texto", "type": "text", "value": "Banana madura na feira hoje" },
+            { "key": "userId", "type": "text", "value": "{{userId}}" },
+            {
+              "key": "files",
+              "type": "file",
+              "src": "/home/ismael/Documentos/projetos/app-feira/postman/foto-teste.png"
+            }
+          ]
+        },
+        "url": "{{base_url}}/posts"
+      }
+    },
+    {
+      "name": "Abrir a foto publicada",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('foto acessivel', function () { pm.response.to.have.status(200); });",
+              "pm.test('content-type imagem', function () {",
+              "  pm.expect(pm.response.headers.get('Content-Type')).to.include('image/png');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/uploads/{{midia}}"
+      }
+    },
+    {
+      "name": "Recusar arquivo que nao e imagem nem video",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 400', function () { pm.response.to.have.status(400); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            { "key": "texto", "type": "text", "value": "arquivo invalido" },
+            { "key": "userId", "type": "text", "value": "{{userId}}" },
+            { "key": "files", "type": "file", "src": "/tmp/nota-post.txt" }
+          ]
+        },
+        "url": "{{base_url}}/posts"
+      }
+    }
+  ]
+}
