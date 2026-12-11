@@ -1,5 +1,4 @@
 import { IsEmail, IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
-//No Dto eu preciso descrever o corpo da requisição
 
 export class CreateUserDto {
   @IsString()
