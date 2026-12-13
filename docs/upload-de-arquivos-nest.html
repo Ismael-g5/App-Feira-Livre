@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>Upload de arquivos no NestJS</title>
+  <style>
+    @page { margin: 18mm 16mm 18mm 16mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Liberation Sans", "Noto Sans", sans-serif;
+      color: #1c1c1c;
+      font-size: 11.5pt;
+      line-height: 1.45;
+      margin: 0;
+    }
+    h1 { font-size: 22pt; margin: 0 0 6px; }
+    h2 { font-size: 14.5pt; margin: 22px 0 8px; border-bottom: 1px solid #ddd; padding-bottom: 4px; }
+    h3 { font-size: 12.5pt; margin: 16px 0 6px; }
+    p { margin: 0 0 8px; }
+    code, pre { font-family: "Liberation Mono", "DejaVu Sans Mono", monospace; }
+    code { font-size: 0.92em; background: #f3f3f3; padding: 0 3px; }
+    pre {
+      background: #f6f6f6;
+      border: 1px solid #e4e4e4;
+      padding: 10px 12px;
+      font-size: 8.7pt;
+      line-height: 1.35;
+      white-space: pre-wrap;
+      page-break-inside: avoid;
+    }
+    table { border-collapse: collapse; width: 100%; margin: 8px 0 12px; page-break-inside: avoid; }
+    th, td { border: 1px solid #ddd; padding: 6px 8px; text-align: left; vertical-align: top; }
+    th { background: #f3f3f3; }
+    ol, ul { margin: 6px 0 10px; padding-left: 20px; }
+    li { margin: 3px 0; }
+    .lead { font-size: 12pt; }
+    .note { background: #f7f7f4; border-left: 3px solid #888; padding: 8px 12px; margin: 10px 0; }
+  </style>
+</head>
+<body>
+  <h1>Upload de arquivos no NestJS</h1>
+  <p class="lead">Modelo para gravar um ou vários arquivos no disco, guardar o caminho no banco e ligar o registro a um usuário. Serve para post, galeria, foto de perfil ou anexo.</p>
+
+  <h2>1. O que a requisição carrega</h2>
+  <p>Arquivo não vai em JSON. O cliente envia <code>multipart/form-data</code>. O Nest separa a requisição em duas partes:</p>
+  <ul>
+    <li>Campos de texto (<code>texto</code>, <code>titulo</code>, <code>userId</code>) entram em <code>@Body()</code> e são validados pelo DTO.</li>
+    <li>Cada arquivo do campo <code>files</code> vira um <code>Express.Multer.File</code>. Sem <code>diskStorage</code>, o conteúdo fica em <code>file.buffer</code>, na memória.</li>
+  </ul>
+  <p>O banco não guarda a imagem. Ele guarda o caminho, por exemplo <code>posts/uuid.png</code>. O arquivo em si fica na pasta <code>uploads</code> do projeto.</p>
+
+  <h2>2. As cinco peças</h2>
+  <table>
+    <tr><th>Peça</th><th>Função</th></tr>
+    <tr><td>Entidade</td><td>Coluna JSON com a lista de caminhos e a relação com o usuário.</td></tr>
+    <tr><td>DTO</td><td>Só os campos de texto. O arquivo não entra aqui.</td></tr>
+    <tr><td>FilesInterceptor</td><td>Lê o campo <code>files</code> do formulário.</td></tr>
+    <tr><td>ParseFilePipe</td><td>Recusa arquivo grande ou de tipo errado antes do service.</td></tr>
+    <tr><td>Service</td><td>Busca o usuário, grava o buffer no disco e salva o caminho.</td></tr>
+  </table>
+
+  <h2>3. Entidade</h2>
+  <p>A foreign key é a relação <code>@ManyToOne</code>. <code>@JoinColumn</code> cria a coluna <code>userId</code>. <code>onDelete: 'CASCADE'</code> apaga os registros filhos quando o usuário é apagado.</p>
+<pre>import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
+import { User } from '../../users/entities/user.entity';
+
+@Entity('posts')
+export class Post {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Column({ length: 1255 })
+  texto: string;
+
+  @Column({ type: 'json', nullable: true })
+  midias?: string[];
+
+  @ManyToOne(() => User, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'userId' })
+  user: User;
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+}</pre>
+  <p>Em outro recurso, troque o nome da coluna de caminhos. Galeria pode usar <code>fotos</code>. Foto de perfil pode usar uma string <code>foto</code>, porque é um arquivo só.</p>
+
+  <h2>4. DTO</h2>
+  <p>O formulário manda texto. <code>userId</code> chega como string, então <code>@Type(() => Number)</code> converte para número. Quando existir login com JWT, o <code>userId</code> sai do DTO e o id vem do token.</p>
+<pre>import { Type } from 'class-transformer';
+import { IsInt, IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
+
+export class CreatePostDto {
+  @IsString()
+  @IsNotEmpty()
+  @MinLength(1)
+  @MaxLength(1255)
+  texto: string;
+
+  @Type(() => Number)
+  @IsInt()
+  userId: number;
+}</pre>
+  <p>O <code>ValidationPipe</code> precisa estar no <code>main.ts</code>:</p>
+<pre>app.useGlobalPipes(new ValidationPipe({
+  whitelist: true,
+  forbidNonWhitelisted: true,
+  transform: true,
+}));</pre>
+
+  <h2>5. Controller: o template</h2>
+  <p>Copie este método para cada rota que receba arquivo. Mude o DTO, o limite, os tipos aceitos e se o arquivo é obrigatório.</p>
+<pre>@Post()
+@UseInterceptors(FilesInterceptor('files', 5))
+create(
+  @Body() createPostDto: CreatePostDto,
+  @UploadedFiles(
+    new ParseFilePipe({
+      fileIsRequired: false,
+      validators: [
+        new MaxFileSizeValidator({
+          maxSize: 10 * 1024 * 1024,
+          message: 'Cada arquivo pode ter no máximo 10 MB',
+        }),
+        new FileTypeValidator({
+          fileType: /^(image\/(jpeg|png|webp|gif)|video\/(mp4|webm))$/,
+        }),
+      ],
+    }),
+  )
+  files: Express.Multer.File[] = [],
+) {
+  return this.postsService.create(createPostDto, files ?? []);
+}</pre>
+  <ul>
+    <li><code>FilesInterceptor('files', 5)</code> lê os campos chamados <code>files</code> e aceita até 5.</li>
+    <li><code>fileIsRequired: false</code> permite criar sem arquivo. Em galeria, use <code>true</code> para exigir ao menos uma foto.</li>
+    <li><code>MaxFileSizeValidator</code> limita o tamanho. 10 MB = <code>10 * 1024 * 1024</code>.</li>
+    <li><code>FileTypeValidator</code> olha o tipo declarado pelo cliente. Imagem: <code>image/jpeg</code>, <code>png</code>, <code>webp</code>, <code>gif</code>. Vídeo: <code>video/mp4</code>, <code>video/webm</code>.</li>
+  </ul>
+  <p>O projeto precisa de <code>@types/multer</code> nas devDependencies para o tipo <code>Express.Multer.File</code>. Se o <code>tsconfig</code> restringe <code>types</code>, inclua <code>"multer"</code> nessa lista.</p>
+
+  <h2>6. Service: gravar o buffer e ligar ao usuário</h2>
+<pre>async create(createPostDto: CreatePostDto, files: Express.Multer.File[] = []) {
+  const user = await this.usersService.findOne(createPostDto.userId);
+  const midias = await this.salvarArquivos(files);
+
+  const post = this.postRepository.create({
+    texto: createPostDto.texto,
+    user,
+    midias,
+  });
+
+  return this.postRepository.save(post);
+}
+
+private async salvarArquivos(files: Express.Multer.File[]) {
+  const extensoesPermitidas = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.mp4', '.webm'];
+  const pasta = join(process.cwd(), 'uploads', 'posts');
+  const caminhos: string[] = [];
+
+  for (const file of files) {
+    const extensao = extname(file.originalname).toLowerCase();
+    if (!file.buffer?.length || !extensoesPermitidas.includes(extensao)) {
+      throw new BadRequestException('Envie imagem jpeg, png, webp, gif ou vídeo mp4, webm');
+    }
+  }
+
+  if (!files.length) return caminhos;
+
+  await mkdir(pasta, { recursive: true });
+
+  for (const file of files) {
+    const extensao = extname(file.originalname).toLowerCase();
+    const nomeArquivo = `${randomUUID()}${extensao}`;
+    await writeFile(join(pasta, nomeArquivo), file.buffer);
+    caminhos.push(`posts/${nomeArquivo}`);
+  }
+
+  return caminhos;
+}</pre>
+  <p>A ordem importa. Primeiro confira se o usuário existe. Depois confira todos os arquivos. Só então crie a pasta e grave. Se um arquivo for inválido, nenhum é escrito e o post não é salvo.</p>
+  <p>O nome do arquivo no disco é um UUID, não o nome original. Isso evita sobrescrever outro arquivo e evita nome com espaço ou acento.</p>
+  <div class="note">O <code>UsersModule</code> precisa exportar o <code>UsersService</code>. O módulo do post importa esse módulo e também <code>TypeOrmModule.forFeature([Post])</code>.</div>
+
+  <h2>7. Publicar a pasta</h2>
+  <p>Instale <code>@nestjs/serve-static</code> na versão compatível com o Nest do projeto. No <code>AppModule</code>:</p>
+<pre>ServeStaticModule.forRoot({
+  rootPath: join(process.cwd(), 'uploads'),
+  serveRoot: '/uploads',
+}),</pre>
+  <p>O arquivo <code>uploads/posts/nome.png</code> abre em <code>http://localhost:PORTA/uploads/posts/nome.png</code>. Coloque <code>/uploads</code> no <code>.gitignore</code>.</p>
+
+  <h2>8. O que mudar em cada recurso novo</h2>
+  <table>
+    <tr><th>Peça</th><th>Post</th><th>Galeria, por exemplo</th></tr>
+    <tr><td>Rota</td><td><code>POST /posts</code></td><td><code>POST /galerias</code></td></tr>
+    <tr><td>DTO</td><td><code>texto</code>, <code>userId</code></td><td><code>titulo</code>, <code>userId</code></td></tr>
+    <tr><td>Campo do arquivo</td><td><code>files</code>, até 5</td><td><code>files</code>, até 10</td></tr>
+    <tr><td>Arquivo obrigatório</td><td>não</td><td>sim</td></tr>
+    <tr><td>Tipos</td><td>imagem e vídeo</td><td>só imagem</td></tr>
+    <tr><td>Pasta</td><td><code>uploads/posts</code></td><td><code>uploads/galerias</code></td></tr>
+    <tr><td>Coluna</td><td><code>midias</code></td><td><code>fotos</code></td></tr>
+  </table>
+  <p>A casca do controller permanece. O service de cada recurso busca o dono, grava o buffer na pasta daquele recurso e salva o caminho na entidade daquele recurso.</p>
+
+  <h2>9. Testar no Postman</h2>
+  <ol>
+    <li>Método <strong>POST</strong>. URL <code>http://localhost:PORTA/posts</code>.</li>
+    <li>Aba <strong>Body</strong>, opção <strong>form-data</strong>.</li>
+    <li>Chave <code>texto</code>, tipo <strong>Text</strong>, com o texto.</li>
+    <li>Chave <code>userId</code>, tipo <strong>Text</strong>, com o id de um usuário que já existe.</li>
+    <li>Chave <code>files</code>, tipo <strong>File</strong>, e escolha a imagem. Para duas imagens, repita a chave <code>files</code>.</li>
+    <li>Send. O esperado é <strong>201</strong>, com <code>texto</code>, <code>user.id</code> e a lista <code>midias</code>.</li>
+    <li>Abra <code>http://localhost:PORTA/uploads/</code> mais o caminho que veio em <code>midias</code>.</li>
+  </ol>
+  <p>Um <code>.txt</code> no campo <code>files</code> deve responder <strong>400</strong>. Um <code>userId</code> inexistente deve responder <strong>404</strong> e não gravar arquivo.</p>
+
+  <h2>10. Curl equivalente</h2>
+<pre>curl -X POST http://localhost:3001/posts \
+  -F "texto=Banana madura na feira hoje" \
+  -F "userId=1" \
+  -F "files=@/caminho/foto.png;type=image/png"</pre>
+  <p>Cada <code>-F</code> com a chave <code>files</code> é mais um arquivo. O <code>type</code> precisa ser o MIME real da imagem ou do vídeo.</p>
+</body>
+</html>
