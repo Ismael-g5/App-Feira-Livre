@@ -9,21 +9,24 @@ import {
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 
-@Entity('posts')
-export class Post {
+@Entity('galleries')
+export class Gallery {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @Column({ length: 1255 })
-  texto: string;
+  @Column({ length: 120 })
+  titulo: string;
 
-  @Column({ default: 0 })
-  compartilhamentos: number;
+  @Column({ type: 'text', nullable: true })
+  descricao?: string;
+
+  @Column({ nullable: true })
+  capa?: string;
 
   @Column({ type: 'json', nullable: true })
   midias?: string[];
 
-  @ManyToOne(() => User, { onDelete: 'CASCADE' }) //forma correta de usar o foreIgn
+  @ManyToOne(() => User, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'userId' })
   user: User;
 
