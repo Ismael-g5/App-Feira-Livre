@@ -1,10 +1,12 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { AuthenticationContext } from '@nestjs/authentication';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { mkdir, writeFile } from 'fs/promises';
 import { extname, join } from 'path';
 import { Repository } from 'typeorm';
-import { UsersService } from '../users/users.service';
+import { urlPublica } from '../common/url-publica';
+import type { User } from '../users/entities/user.entity';
 import { CreateGalleryDto } from './dto/create-gallery.dto';
 import { UpdateGalleryDto } from './dto/update-gallery.dto';
 import { Gallery } from './entities/gallery.entity';
@@ -14,14 +16,14 @@ export class GalleryService {
   constructor(
     @InjectRepository(Gallery)
     private readonly galleryRepository: Repository<Gallery>,
-    private readonly usersService: UsersService,
-  ) { }
+    private readonly auth: AuthenticationContext,
+  ) {}
 
   async create(
     createGalleryDto: CreateGalleryDto,
     files: Express.Multer.File[] = [],
   ) {
-    const user = await this.usersService.findOne(createGalleryDto.userId);
+    const user = this.auth.requireUser();
     const midias = await this.salvarArquivos(files);
 
     const gallery = this.galleryRepository.create({
@@ -32,36 +34,98 @@ export class GalleryService {
       midias,
     });
 
-    return this.galleryRepository.save(gallery);
+    return this.apresentar(await this.galleryRepository.save(gallery));
   }
 
-  findAll() {
-    return this.galleryRepository.find({
+  async findAll() {
+    const galleries = await this.galleryRepository.find({
       relations: { user: true },
       order: { id: 'desc' },
     });
+
+    return galleries.map((gallery) => this.apresentar(gallery));
   }
 
-  findOne(id: number) {
-    const gallery = this.galleryRepository.findOne({
+  async findOne(id: number) {
+    const gallery = await this.galleryRepository.findOne({
       where: { id },
       relations: { user: true },
-    })
+    });
 
     if (!gallery) {
       throw new NotFoundException('Galeria não encontrada');
     }
 
-    return gallery;
+    return this.apresentar(gallery);
   }
 
-  update(id: number, updateGalleryDto: UpdateGalleryDto) {
-    return { id, updateGalleryDto };
+  async update(
+    id: number,
+    updateGalleryDto: UpdateGalleryDto,
+    files: Express.Multer.File[] = [],
+  ) {
+    const user = this.auth.requireUser();
+    const existente = await this.galleryRepository.findOne({
+      where: { id, user: { id: user.id } },
+    });
+
+    if (!existente) {
+      throw new NotFoundException('Galeria não encontrada');
+    }
+
+    const dados: Partial<Gallery> = {};
+
+    if (updateGalleryDto.titulo !== undefined) {
+      dados.titulo = updateGalleryDto.titulo;
+    }
+
+    if (updateGalleryDto.descricao !== undefined) {
+      dados.descricao = updateGalleryDto.descricao;
+    }
+
+    if (files.length) {
+      const midias = await this.salvarArquivos(files);
+      dados.midias = midias;
+      dados.capa = midias[0];
+    }
+
+    if (Object.keys(dados).length) {
+      await this.galleryRepository.update({ id }, dados);
+    }
+
+    return this.findOne(id);
   }
 
-  remove(id: number) {
-    return { id };
+  async remove(id: number) {
+    const user = this.auth.requireUser();
+    const result = await this.galleryRepository
+      .createQueryBuilder()
+      .delete()
+      .from(Gallery)
+      .where('id = :id AND "userId" = :userId', { id, userId: user.id })
+      .execute();
 
+    if (!result.affected) {
+      throw new NotFoundException('Galeria não encontrada');
+    }
+  }
+
+  private apresentar(gallery: Gallery) {
+    return {
+      ...gallery,
+      capa: gallery.capa ? urlPublica(gallery.capa) : gallery.capa,
+      midias: (gallery.midias ?? []).map((caminho) => urlPublica(caminho)!),
+      user: this.semSenha(gallery.user),
+    };
+  }
+
+  private semSenha(user?: User) {
+    if (!user) {
+      return user;
+    }
+
+    const { passwordHash: _, ...resto } = user;
+    return resto;
   }
 
   private async salvarArquivos(files: Express.Multer.File[]) {
@@ -73,9 +137,7 @@ export class GalleryService {
       const extensao = extname(file.originalname).toLowerCase();
 
       if (!file.buffer?.length || !extensoesPermitidas.includes(extensao)) {
-        throw new BadRequestException(
-          'Envie imagem jpeg, png, webp ou gif',
-        );
+        throw new BadRequestException('Envie imagem jpeg, png, webp ou gif');
       }
     }
 

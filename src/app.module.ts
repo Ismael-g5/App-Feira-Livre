@@ -1,10 +1,12 @@
 import { Module } from '@nestjs/common';
+import { AuthenticationModule } from '@nestjs/authentication';
 import { createObserveModule } from '@nestjs/observe';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { join } from 'path';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { PostsModule } from './posts/posts.module';
 import { GalleryModule } from './gallery/gallery.module';
@@ -21,6 +23,13 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
       serviceId: 'app-feira',
     }),
+    AuthenticationModule.forRoot({
+      accessToken: {
+        key: process.env.ACCESS_TOKEN_KEY ?? '',
+        ttl: '1d',
+      },
+      refreshToken: false,
+    }),
     ServeStaticModule.forRoot({
       rootPath: join(process.cwd(), 'uploads'),
       serveRoot: '/uploads',
@@ -36,6 +45,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       synchronize: process.env.DATABASE_SYNCHRONIZE === 'true',
     }),
     UsersModule,
+    AuthModule,
     PostsModule,
     GalleryModule,
   ],

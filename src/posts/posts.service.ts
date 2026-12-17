@@ -3,26 +3,28 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { AuthenticationContext } from '@nestjs/authentication';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { mkdir, writeFile } from 'fs/promises';
 import { extname, join } from 'path';
 import { Repository } from 'typeorm';
-import { UsersService } from '../users/users.service';
+import { urlPublica } from '../common/url-publica';
 import { CreatePostDto } from './dto/create-post.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { Post } from './entities/post.entity';
+import type { User } from '../users/entities/user.entity';
 
 @Injectable()
 export class PostsService {
   constructor(
     @InjectRepository(Post)
     private readonly postRepository: Repository<Post>,
-    private readonly usersService: UsersService,
+    private readonly auth: AuthenticationContext,
   ) {}
 
   async create(createPostDto: CreatePostDto, files: Express.Multer.File[] = []) {
-    const user = await this.usersService.findOne(createPostDto.userId);
+    const user = this.auth.requireUser();
     const midias = await this.salvarArquivos(files);
 
     const post = this.postRepository.create({
@@ -31,14 +33,16 @@ export class PostsService {
       midias,
     });
 
-    return this.postRepository.save(post);
+    return this.apresentar(await this.postRepository.save(post));
   }
 
-  findAll() {
-    return this.postRepository.find({
+  async findAll() {
+    const posts = await this.postRepository.find({
       relations: { user: true },
       order: { id: 'desc' },
     });
+
+    return posts.map((post) => this.apresentar(post));
   }
 
   async findOne(id: number) {
@@ -51,15 +55,69 @@ export class PostsService {
       throw new NotFoundException('Post não encontrado');
     }
 
-    return post;
+    return this.apresentar(post);
   }
 
-  update(id: number, updatePostDto: UpdatePostDto) {
-    return { id, updatePostDto };
+  async update(
+    id: number,
+    updatePostDto: UpdatePostDto,
+    files: Express.Multer.File[] = [],
+  ) {
+    const user = this.auth.requireUser();
+    const existente = await this.postRepository.findOne({
+      where: { id, user: { id: user.id } },
+    });
+
+    if (!existente) {
+      throw new NotFoundException('Post não encontrado');
+    }
+
+    const dados: Partial<Post> = {};
+
+    if (updatePostDto.texto !== undefined) {
+      dados.texto = updatePostDto.texto;
+    }
+
+    if (files.length) {
+      dados.midias = await this.salvarArquivos(files);
+    }
+
+    if (Object.keys(dados).length) {
+      await this.postRepository.update({ id }, dados);
+    }
+
+    return this.findOne(id);
   }
 
-  remove(id: number) {
-    return { id };
+  async remove(id: number) {
+    const user = this.auth.requireUser();
+    const result = await this.postRepository
+      .createQueryBuilder()
+      .delete()
+      .from(Post)
+      .where('id = :id AND "userId" = :userId', { id, userId: user.id })
+      .execute();
+
+    if (!result.affected) {
+      throw new NotFoundException('Post não encontrado');
+    }
+  }
+
+  private apresentar(post: Post) {
+    return {
+      ...post,
+      midias: (post.midias ?? []).map((caminho) => urlPublica(caminho)!),
+      user: this.semSenha(post.user),
+    };
+  }
+
+  private semSenha(user?: User) {
+    if (!user) {
+      return user;
+    }
+
+    const { passwordHash: _, ...resto } = user;
+    return resto;
   }
 
   private async salvarArquivos(files: Express.Multer.File[]) {

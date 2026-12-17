@@ -3,8 +3,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { PasswordHasher } from '@nestjs/authentication';
 import { InjectRepository } from '@nestjs/typeorm';
-import bcrypt from 'bcryptjs';
 import { Repository } from 'typeorm';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -15,11 +15,12 @@ export class UsersService {
   constructor(
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
+    private readonly passwordHasher: PasswordHasher,
   ) {}
 
   async create(createUserDto: CreateUserDto) {
     try {
-      const passwordHash = await bcrypt.hash(createUserDto.password, 10);
+      const passwordHash = await this.passwordHasher.hash(createUserDto.password);
       const user = this.userRepository.create({
         nome: createUserDto.nome,
         email: createUserDto.email,
@@ -41,8 +42,24 @@ export class UsersService {
     return this.userRepository.find({ order: { id: 'desc' } });
   }
 
+  findById(id: number) {
+    return this.userRepository.findOneBy({ id });
+  }
+
+  findCredentials(email: string) {
+    return this.userRepository
+      .createQueryBuilder('user')
+      .addSelect('user.passwordHash')
+      .where('LOWER(user.email) = LOWER(:email)', { email })
+      .getOne();
+  }
+
+  updatePasswordHash(id: number, passwordHash: string) {
+    return this.userRepository.update(id, { passwordHash });
+  }
+
   async findOne(id: number) {
-    const user = await this.userRepository.findOneBy({ id });
+    const user = await this.findById(id);
 
     if (!user) {
       throw new NotFoundException('Usuário não encontrado');
@@ -65,7 +82,7 @@ export class UsersService {
     }
 
     if (updateUserDto.password) {
-      dados.passwordHash = await bcrypt.hash(updateUserDto.password, 10);
+      dados.passwordHash = await this.passwordHasher.hash(updateUserDto.password);
     }
 
     try {
