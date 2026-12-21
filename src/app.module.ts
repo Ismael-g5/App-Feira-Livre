@@ -10,6 +10,10 @@ import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { PostsModule } from './posts/posts.module';
 import { GalleryModule } from './gallery/gallery.module';
+import { BarracasModule } from './barracas/barracas.module';
+import { ProdutosModule } from './produtos/produtos.module';
+import { CurtidasModule } from './curtidas/curtidas.module';
+import { ComentariosModule } from './comentarios/comentarios.module';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -48,6 +52,10 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AuthModule,
     PostsModule,
     GalleryModule,
+    BarracasModule,
+    ProdutosModule,
+    CurtidasModule,
+    ComentariosModule,
   ],
   controllers: [AppController],
   providers: [AppService],

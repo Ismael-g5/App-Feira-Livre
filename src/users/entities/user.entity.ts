@@ -17,12 +17,23 @@ export class User {
   @Column({ unique: true })
   email: string;
 
+  @Column({ length: 20, default: 'visitante' })
+  type: 'feirante' | 'visitante';
+
   @Column({ length: 255, select: false })
   passwordHash: string;
+
+  @Column({ length: 20, nullable: true })
+  telefone?: string;
+
+  @Column({ length: 255, nullable: true })
+  foto?: string;
 
   @CreateDateColumn()
   createdAt: Date;
 
   @UpdateDateColumn()
   updatedAt: Date;
+
+
 }

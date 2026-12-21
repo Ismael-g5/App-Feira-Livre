@@ -25,6 +25,11 @@ export class UsersService {
         nome: createUserDto.nome,
         email: createUserDto.email,
         passwordHash,
+        ...(createUserDto.type ? { type: createUserDto.type } : {}),
+        ...(createUserDto.telefone !== undefined
+          ? { telefone: createUserDto.telefone }
+          : {}),
+        ...(createUserDto.foto !== undefined ? { foto: createUserDto.foto } : {}),
       });
       const salvo = await this.userRepository.save(user);
       const { passwordHash: _, ...semSenha } = salvo;
@@ -83,6 +88,18 @@ export class UsersService {
 
     if (updateUserDto.password) {
       dados.passwordHash = await this.passwordHasher.hash(updateUserDto.password);
+    }
+
+    if (updateUserDto.type) {
+      dados.type = updateUserDto.type;
+    }
+
+    if (updateUserDto.telefone !== undefined) {
+      dados.telefone = updateUserDto.telefone;
+    }
+
+    if (updateUserDto.foto !== undefined) {
+      dados.foto = updateUserDto.foto;
     }
 
     try {
