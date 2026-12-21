@@ -5,6 +5,7 @@ import { Repository } from 'typeorm';
 import { Post } from '../posts/entities/post.entity';
 import { CreateComentarioDto } from './dto/create-comentario.dto';
 import { Comentario } from './entities/comentario.entity';
+import { apresentarUsuario } from '../common/apresentar-usuario';
 
 @Injectable()
 export class ComentariosService {
@@ -32,15 +33,26 @@ export class ComentariosService {
       post,
     });
 
-    return this.comentarioRepository.save(comentario);
+    return this.apresentar(await this.comentarioRepository.save(comentario));
   }
 
-  findByPost(postId: number) {
-    return this.comentarioRepository.find({
+  async findByPost(postId: number) {
+    const comentarios = await this.comentarioRepository.find({
       where: { post: { id: postId } },
       relations: { user: true },
       order: { id: 'asc' },
     });
+
+    return comentarios.map((comentario) => this.apresentar(comentario));
+  }
+
+  private apresentar(comentario: Comentario) {
+    return {
+      ...comentario,
+      user: comentario.user
+        ? apresentarUsuario(comentario.user)
+        : comentario.user,
+    };
   }
 
   async remove(id: number) {

@@ -10,6 +10,7 @@ import { Barraca } from '../barracas/entities/barraca.entity';
 import { CreateProdutoDto } from './dto/create-produto.dto';
 import { UpdateProdutoDto } from './dto/update-produto.dto';
 import { Produto } from './entities/produto.entity';
+import { apresentarUsuario } from '../common/apresentar-usuario';
 
 @Injectable()
 export class ProdutosService {
@@ -54,7 +55,21 @@ export class ProdutosService {
       throw new NotFoundException('Produto não encontrado');
     }
 
-    return produto;
+    return this.apresentar(produto);
+  }
+
+  private apresentar(produto: Produto) {
+    if (!produto.barraca?.user) {
+      return produto;
+    }
+
+    return {
+      ...produto,
+      barraca: {
+        ...produto.barraca,
+        user: apresentarUsuario(produto.barraca.user),
+      },
+    };
   }
 
   async update(id: number, updateProdutoDto: UpdateProdutoDto) {

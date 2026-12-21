@@ -9,6 +9,7 @@ import { Repository } from 'typeorm';
 import { Post } from '../posts/entities/post.entity';
 import { CreateCurtidaDto } from './dto/create-curtida.dto';
 import { Curtida } from './entities/curtida.entity';
+import { apresentarUsuario } from '../common/apresentar-usuario';
 
 @Injectable()
 export class CurtidasService {
@@ -32,7 +33,7 @@ export class CurtidasService {
 
     try {
       const curtida = this.curtidaRepository.create({ user, post });
-      return await this.curtidaRepository.save(curtida);
+      return this.apresentar(await this.curtidaRepository.save(curtida));
     } catch (error) {
       if (this.duplicado(error)) {
         throw new ConflictException('Você já curtiu este post.');
@@ -42,12 +43,21 @@ export class CurtidasService {
     }
   }
 
-  findByPost(postId: number) {
-    return this.curtidaRepository.find({
+  async findByPost(postId: number) {
+    const curtidas = await this.curtidaRepository.find({
       where: { post: { id: postId } },
       relations: { user: true },
       order: { id: 'desc' },
     });
+
+    return curtidas.map((curtida) => this.apresentar(curtida));
+  }
+
+  private apresentar(curtida: Curtida) {
+    return {
+      ...curtida,
+      user: curtida.user ? apresentarUsuario(curtida.user) : curtida.user,
+    };
   }
 
   async remove(postId: number) {

@@ -9,11 +9,11 @@ import { randomUUID } from 'crypto';
 import { mkdir, writeFile } from 'fs/promises';
 import { extname, join } from 'path';
 import { Repository } from 'typeorm';
+import { apresentarUsuario } from '../common/apresentar-usuario';
 import { urlPublica } from '../common/url-publica';
 import { CreatePostDto } from './dto/create-post.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { Post } from './entities/post.entity';
-import type { User } from '../users/entities/user.entity';
 
 @Injectable()
 export class PostsService {
@@ -107,17 +107,8 @@ export class PostsService {
     return {
       ...post,
       midias: (post.midias ?? []).map((caminho) => urlPublica(caminho)!),
-      user: this.semSenha(post.user),
+      user: post.user ? apresentarUsuario(post.user) : post.user,
     };
-  }
-
-  private semSenha(user?: User) {
-    if (!user) {
-      return user;
-    }
-
-    const { passwordHash: _, ...resto } = user;
-    return resto;
   }
 
   private async salvarArquivos(files: Express.Multer.File[]) {

@@ -9,6 +9,7 @@ import { Repository } from 'typeorm';
 import { CreateBarracaDto } from './dto/create-barraca.dto';
 import { UpdateBarracaDto } from './dto/update-barraca.dto';
 import { Barraca } from './entities/barraca.entity';
+import { apresentarUsuario } from '../common/apresentar-usuario';
 
 @Injectable()
 export class BarracasService {
@@ -26,7 +27,7 @@ export class BarracasService {
         ...createBarracaDto,
         user,
       });
-      return await this.barracaRepository.save(barraca);
+      return this.apresentar(await this.barracaRepository.save(barraca));
     } catch (error) {
       if (this.duplicado(error)) {
         throw new ConflictException('Você já tem uma barraca cadastrada.');
@@ -36,11 +37,13 @@ export class BarracasService {
     }
   }
 
-  findAll() {
-    return this.barracaRepository.find({
+  async findAll() {
+    const barracas = await this.barracaRepository.find({
       relations: { user: true },
       order: { id: 'desc' },
     });
+
+    return barracas.map((barraca) => this.apresentar(barraca));
   }
 
   async findOne(id: number) {
@@ -53,7 +56,14 @@ export class BarracasService {
       throw new NotFoundException('Barraca não encontrada');
     }
 
-    return barraca;
+    return this.apresentar(barraca);
+  }
+
+  private apresentar(barraca: Barraca) {
+    return {
+      ...barraca,
+      user: barraca.user ? apresentarUsuario(barraca.user) : barraca.user,
+    };
   }
 
   async update(id: number, updateBarracaDto: UpdateBarracaDto) {

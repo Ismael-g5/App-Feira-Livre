@@ -9,7 +9,12 @@ describe('AuthService.login', () => {
   const hasher = new PasswordHasher({ logN: 10 });
   const users = {
     findCredentials: vi.fn(),
+    findOne: vi.fn(),
     updatePasswordHash: vi.fn(),
+    apresentar: vi.fn((user: { passwordHash?: string }) => {
+      const { passwordHash: _, ...resto } = user;
+      return resto;
+    }),
   };
   const tokens = {
     issue: vi.fn(async () => ({ accessToken: 'token-teste', expiresIn: 86400 })),
@@ -63,6 +68,20 @@ describe('AuthService.login', () => {
       email: 'ana@feira.test',
     });
     expect(users.updatePasswordHash).not.toHaveBeenCalled();
+  });
+
+  it('devolve o usuário logado sem o hash', async () => {
+    users.findOne.mockResolvedValue({
+      id: 1,
+      nome: 'Ana',
+      email: 'ana@feira.test',
+    });
+
+    await expect(service.me(1)).resolves.toEqual({
+      id: 1,
+      nome: 'Ana',
+      email: 'ana@feira.test',
+    });
   });
 
   it('aceita senha antiga em bcrypt e grava o hash novo', async () => {

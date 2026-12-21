@@ -5,8 +5,8 @@ import { randomUUID } from 'crypto';
 import { mkdir, writeFile } from 'fs/promises';
 import { extname, join } from 'path';
 import { Repository } from 'typeorm';
+import { apresentarUsuario } from '../common/apresentar-usuario';
 import { urlPublica } from '../common/url-publica';
-import type { User } from '../users/entities/user.entity';
 import { CreateGalleryDto } from './dto/create-gallery.dto';
 import { UpdateGalleryDto } from './dto/update-gallery.dto';
 import { Gallery } from './entities/gallery.entity';
@@ -115,17 +115,8 @@ export class GalleryService {
       ...gallery,
       capa: gallery.capa ? urlPublica(gallery.capa) : gallery.capa,
       midias: (gallery.midias ?? []).map((caminho) => urlPublica(caminho)!),
-      user: this.semSenha(gallery.user),
+      user: gallery.user ? apresentarUsuario(gallery.user) : gallery.user,
     };
-  }
-
-  private semSenha(user?: User) {
-    if (!user) {
-      return user;
-    }
-
-    const { passwordHash: _, ...resto } = user;
-    return resto;
   }
 
   private async salvarArquivos(files: Express.Multer.File[]) {

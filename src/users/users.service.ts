@@ -1,11 +1,16 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { PasswordHasher } from '@nestjs/authentication';
 import { InjectRepository } from '@nestjs/typeorm';
+import { randomUUID } from 'crypto';
+import { mkdir, writeFile } from 'fs/promises';
+import { extname, join } from 'path';
 import { Repository } from 'typeorm';
+import { apresentarUsuario } from '../common/apresentar-usuario';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { User } from './entities/user.entity';
@@ -32,8 +37,7 @@ export class UsersService {
         ...(createUserDto.foto !== undefined ? { foto: createUserDto.foto } : {}),
       });
       const salvo = await this.userRepository.save(user);
-      const { passwordHash: _, ...semSenha } = salvo;
-      return semSenha;
+      return this.apresentar(salvo);
     } catch (error) {
       if (this.emailDuplicado(error)) {
         throw new ConflictException('E-mail já está cadastrado.');
@@ -43,8 +47,9 @@ export class UsersService {
     }
   }
 
-  findAll() {
-    return this.userRepository.find({ order: { id: 'desc' } });
+  async findAll() {
+    const users = await this.userRepository.find({ order: { id: 'desc' } });
+    return users.map((user) => this.apresentar(user));
   }
 
   findById(id: number) {
@@ -70,7 +75,14 @@ export class UsersService {
       throw new NotFoundException('Usuário não encontrado');
     }
 
-    return user;
+    return this.apresentar(user);
+  }
+
+  async atualizarFoto(id: number, file?: Express.Multer.File) {
+    await this.findByIdOrFail(id);
+    const foto = await this.salvarFoto(file);
+    await this.userRepository.update(id, { foto });
+    return this.findOne(id);
   }
 
   async update(id: number, updateUserDto: UpdateUserDto) {
@@ -116,8 +128,38 @@ export class UsersService {
   }
 
   async remove(id: number) {
-    const user = await this.findOne(id);
+    const user = await this.findByIdOrFail(id);
     return this.userRepository.remove(user);
+  }
+
+  apresentar(user: User) {
+    return apresentarUsuario(user);
+  }
+
+  private async findByIdOrFail(id: number) {
+    const user = await this.findById(id);
+
+    if (!user) {
+      throw new NotFoundException('Usuário não encontrado');
+    }
+
+    return user;
+  }
+
+  private async salvarFoto(file?: Express.Multer.File) {
+    const extensoesPermitidas = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
+    const extensao = extname(file?.originalname ?? '').toLowerCase();
+
+    if (!file?.buffer?.length || !extensoesPermitidas.includes(extensao)) {
+      throw new BadRequestException('Envie imagem jpeg, png, webp ou gif');
+    }
+
+    const pasta = join(process.cwd(), 'uploads', 'users');
+    const nomeArquivo = `${randomUUID()}${extensao}`;
+    await mkdir(pasta, { recursive: true });
+    await writeFile(join(pasta, nomeArquivo), file.buffer);
+
+    return `users/${nomeArquivo}`;
   }
 
   private emailDuplicado(error: unknown) {

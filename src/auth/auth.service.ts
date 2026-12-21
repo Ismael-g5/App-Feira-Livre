@@ -34,8 +34,10 @@ export class AuthService {
     const emitido = await this.tokens.issue(String(found.id), {
       method: 'password',
     });
-    const { passwordHash: _, ...user } = found;
+    return { ...emitido, user: this.users.apresentar(found) };
+  }
 
-    return { ...emitido, user };
+  me(id: number) {
+    return this.users.findOne(id);
   }
 }
