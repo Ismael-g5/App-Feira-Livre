@@ -1,12 +1,4 @@
-import { Type } from 'class-transformer';
-import {
-  IsInt,
-  IsNotEmpty,
-  IsString,
-  MaxLength,
-  MinLength,
-  ValidateIf,
-} from 'class-validator';
+import { IsNotEmpty, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
 
 export class CreateGalleryDto {
   @IsString()
@@ -19,8 +11,4 @@ export class CreateGalleryDto {
   @IsString()
   @MaxLength(2000)
   descricao?: string;
-
-  @Type(() => Number)
-  @IsInt()
-  userId: number;
 }

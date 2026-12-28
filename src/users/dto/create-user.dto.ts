@@ -1,4 +1,12 @@
-import { IsEmail, IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
+import {
+  IsEmail,
+  IsIn,
+  IsNotEmpty,
+  IsString,
+  MaxLength,
+  MinLength,
+  ValidateIf,
+} from 'class-validator';
 
 export class CreateUserDto {
   @IsString()
@@ -14,4 +22,18 @@ export class CreateUserDto {
   @IsNotEmpty()
   @MinLength(5)
   password: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsIn(['feirante', 'visitante'])
+  type?: 'feirante' | 'visitante';
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @MaxLength(20)
+  telefone?: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @MaxLength(255)
+  foto?: string;
 }
