@@ -14,6 +14,8 @@ import { BarracasModule } from './barracas/barracas.module';
 import { ProdutosModule } from './produtos/produtos.module';
 import { CurtidasModule } from './curtidas/curtidas.module';
 import { ComentariosModule } from './comentarios/comentarios.module';
+import { FiltroModule } from './filtro/filtro.module';
+import { FavoritoModule } from './favorito/favorito.module';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -56,6 +58,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     ProdutosModule,
     CurtidasModule,
     ComentariosModule,
+    FiltroModule,
+    FavoritoModule,
   ],
   controllers: [AppController],
   providers: [AppService],
