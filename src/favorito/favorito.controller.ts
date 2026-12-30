@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, HttpCode } from '@nestjs/common';
 import { FavoritoService } from './favorito.service';
 import { CreateFavoritoDto } from './dto/create-favorito.dto';
 import { UpdateFavoritoDto } from './dto/update-favorito.dto';
@@ -13,22 +13,14 @@ export class FavoritoController {
   }
 
   @Get()
-  findAll() {
-    return this.favoritoService.findAll();
+  findFavoritosUser() {
+    return this.favoritoService.findFavoritosUser();
   }
 
-  @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.favoritoService.findOne(+id);
-  }
 
-  @Patch(':id')
-  update(@Param('id') id: string, @Body() updateFavoritoDto: UpdateFavoritoDto) {
-    return this.favoritoService.update(+id, updateFavoritoDto);
-  }
-
-  @Delete(':id')
-  remove(@Param('id') id: string) {
+  @Delete(':produtoId')
+  @HttpCode(204)
+  remove(@Param('produtoId') id: string) {
     return this.favoritoService.remove(+id);
   }
 }
